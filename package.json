@@ -1,0 +1,19 @@
+{
+  "name": "agy-ssh",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Antigravity SSH host manager, connection pool, SFTP tools, MCP App UI, and one-click DSH migration plugin.",
+  "type": "module",
+  "scripts": {
+    "build:ui": "node scripts/build-ui.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^1.0.1",
+    "@modelcontextprotocol/sdk": "^1.12.1",
+    "ssh2": "1.17.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

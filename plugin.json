@@ -1,0 +1,12 @@
+{
+  "name": "agy-ssh",
+  "displayName": "AGY SSH",
+  "version": "0.1.0",
+  "description": "SSH host management, pooled SSH/SFTP execution, Linux status monitoring, interactive MCP App UI, and one-click migration from dsh_ssh.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Open the SSH Host Manager and check available hosts",
+    "Migrate my existing dsh_ssh configuration and policies to AGY SSH",
+    "Check SSH connection status and system metrics on my connected host"
+  ]
+}

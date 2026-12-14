@@ -23,7 +23,7 @@
 | 层级 | 上游文件 | 职责 | 移植到 Antigravity 的策略 |
 | :--- | :--- | :--- | :--- |
 | **Core 运行时** | `src/core/{config,output,runtime,sftp,transport}.mjs` | OpenSSH 配置解析、输出分页缓存、SFTP 上传下载、SSH2 传输与凭据键格式化 | **几乎零改造成本直接复用** |
-| **策略 / 凭据 / 引擎** | `src/{engine,auth,vault,config,policy}.mjs` | 连接引擎与会话输出隔离、交互认证、Windows 凭据保管库、配置读写备份、`~/.ssh/dsh-ssh.json` 策略 | **直接复用**（注意将策略文件名与状态目录解耦或兼容） |
+| **策略 / 凭据 / 引擎** | `src/{engine,auth,vault,config,policy}.mjs` | 连接引擎与会话输出隔离、交互认证、**三端系统凭据库（Windows CredWriteW / macOS Keychain / Linux secret-tool）**、配置读写备份、`~/.ssh/dsh-ssh.json` 策略 | **直接复用并命名空间化**：AGY 默认使用 `AGY-SSH/password/v1` + `agy-ssh.json`，同时保留只读 `DSH-SSH/password/v1` 适配器用于一键迁移 |
 | **宿主适配层** | `index.js`、`src/desk.mjs` | Cordis `TypertRemoteService`（`sshDesk/call`、`sshDesk/manage`）、注册 6 个 Agent 工具与连接池 | **重写为 Stdio MCP Server**：Agent 工具走标准 MCP Tool，UI 管理动作走 `visibility: ["app"]` 的 App-Only MCP Tool |
 | **前端 UI 层** | `src/client.js`、`locale/{en,zh}.json` | 主机管理台、输入框切换器、右上角悬浮 HUD、右侧栏面板、工具卡片 | **重构为单文件 MCP App HTML**（基于 `@modelcontextprotocol/ext-apps`） |
 
@@ -114,3 +114,13 @@ plugin_ssh_agy/
 - **Phase 3 — 规则、技能与加固**
   - 完善 `rules/AGENTS.md` 与 `skills/ssh-assistant/SKILL.md`。
   - 增加闲置连接回收、输出截断与大文件 SFTP 单元测试，清理遗留临时状态。
+
+---
+
+## 5. 一键从 `dsh_ssh` 迁移机制（已实现）
+
+为降低现有 DSH 用户切换成本，插件内置了 `src/migrate.mjs`、Agent 工具 `ssh_migrate_from_dsh` 以及 MCP App 中的 **DSH Migrate** 面板：
+
+1. **自动发现源配置**：默认探测 `~/.ssh/dsh-ssh.json`（也支持手动指定自定义 `sourcePolicyPath` 或目录）。
+2. **策略安全合并与备份**：迁移全局 `connectionMode`、`standbyIdleMin`、`sshConfigPath`、各主机 `autoConnect` / `connectionMode` / `note` / `defaultCwd`、以及最多 8 个自定义监控指标（自动跳过 DSH 专有 `sessionBindings`）；写入前若目标 `agy-ssh.json` 已存在则自动生成时间戳备份。支持 `merge`（默认保留 AGY 已有配置）与 `overwrite` 两种冲突策略，并支持 `dryRun: true` 预览变更。
+3. **跨平台系统凭据库无明文迁移**：利用参数化后的 `src/vault.mjs`，先通过 `.has()` 在预览阶段检测 `DSH-SSH/password/v1` 中哪些别名存在已保存密码；执行迁移时在本地进程内存中直接从 `DSH-SSH/password/v1` 复制到 `AGY-SSH/password/v1`，**全程不向模型或前端 UI 暴露任何密码明文**。
