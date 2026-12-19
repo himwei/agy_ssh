@@ -384,8 +384,10 @@ export function createSshManager({
       targetPolicyOpts: policyOpts,
     })
 
+    const customConfigPath = path.resolve(cfgPath) !== path.resolve(defaultConfigPath) ? path.resolve(cfgPath) : ''
     return {
       sshConfigPath: cfgPath,
+      customConfigPath,
       sshConfigRevision: cfg.revision || '',
       sshConfigText: cfg.text || '',
       policyPath: pol.file,
@@ -415,11 +417,39 @@ export function createSshManager({
     return entry.engine.metrics(signal, custom)
   }
 
-  async function listRemoteDir(alias, remotePath = '.', signal) {
+  function requireConnectedEntry(alias) {
     const entry = pool.get(alias)
     if (!entry || !isEntryConnected(entry)) throw new Error(`Host "${alias}" is not connected`)
     touchEntry(entry)
-    return entry.engine.listDir(remotePath, signal)
+    return entry
+  }
+
+  async function listRemoteDir(alias, remotePath = '.', signal) {
+    return requireConnectedEntry(alias).engine.listDir(remotePath, signal)
+  }
+
+  async function readRemoteTextFile(alias, remotePath, signal) {
+    return requireConnectedEntry(alias).engine.readTextFile(remotePath, signal)
+  }
+
+  async function mkdirRemote(alias, remoteDir, name, signal) {
+    return requireConnectedEntry(alias).engine.mkdir(remoteDir, name, signal)
+  }
+
+  async function renameRemotePath(alias, remotePath, newName, signal) {
+    return requireConnectedEntry(alias).engine.renamePath(remotePath, newName, signal)
+  }
+
+  async function removeRemotePath(alias, remotePath, kind, signal) {
+    return requireConnectedEntry(alias).engine.removePath(remotePath, kind, signal)
+  }
+
+  async function downloadRemoteBytes(alias, remotePath, signal) {
+    return requireConnectedEntry(alias).engine.downloadBytes(remotePath, signal)
+  }
+
+  async function uploadRemoteBytes(alias, remoteDir, fileName, base64, overwrite = false, signal) {
+    return requireConnectedEntry(alias).engine.uploadBytes(remoteDir, fileName, base64, overwrite, signal)
   }
 
   async function runMigration(options = {}) {
@@ -476,6 +506,12 @@ export function createSshManager({
     getSnapshot,
     getHostMetrics,
     listRemoteDir,
+    readRemoteTextFile,
+    mkdirRemote,
+    renameRemotePath,
+    removeRemotePath,
+    downloadRemoteBytes,
+    uploadRemoteBytes,
     runMigration,
     updateHostPolicy,
     updateGlobalPolicy,

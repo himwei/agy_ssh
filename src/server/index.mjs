@@ -281,6 +281,96 @@ export function buildToolList() {
       _meta: { ui: { visibility: ['app'] } },
     },
     {
+      name: 'app_ssh_sftp_read_text',
+      description: 'Read up to 256 KiB of a remote text file for preview.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          alias: { type: 'string', minLength: 1 },
+          path: { type: 'string', minLength: 1 },
+        },
+        required: ['alias', 'path'],
+        additionalProperties: false,
+      },
+      _meta: { ui: { visibility: ['app'] } },
+    },
+    {
+      name: 'app_ssh_sftp_mkdir',
+      description: 'Create a directory on the remote host via SFTP.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          alias: { type: 'string', minLength: 1 },
+          dir: { type: 'string', default: '.' },
+          name: { type: 'string', minLength: 1 },
+        },
+        required: ['alias', 'name'],
+        additionalProperties: false,
+      },
+      _meta: { ui: { visibility: ['app'] } },
+    },
+    {
+      name: 'app_ssh_sftp_rename',
+      description: 'Rename a remote file or directory via SFTP.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          alias: { type: 'string', minLength: 1 },
+          path: { type: 'string', minLength: 1 },
+          newName: { type: 'string', minLength: 1 },
+        },
+        required: ['alias', 'path', 'newName'],
+        additionalProperties: false,
+      },
+      _meta: { ui: { visibility: ['app'] } },
+    },
+    {
+      name: 'app_ssh_sftp_remove',
+      description: 'Remove a remote file or empty directory via SFTP.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          alias: { type: 'string', minLength: 1 },
+          path: { type: 'string', minLength: 1 },
+          kind: { type: 'string', enum: ['file', 'dir', 'link', 'other'] },
+        },
+        required: ['alias', 'path'],
+        additionalProperties: false,
+      },
+      _meta: { ui: { visibility: ['app'] } },
+    },
+    {
+      name: 'app_ssh_sftp_download',
+      description: 'Download a remote file (up to 8 MiB) as base64 for browser save.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          alias: { type: 'string', minLength: 1 },
+          path: { type: 'string', minLength: 1 },
+        },
+        required: ['alias', 'path'],
+        additionalProperties: false,
+      },
+      _meta: { ui: { visibility: ['app'] } },
+    },
+    {
+      name: 'app_ssh_sftp_upload',
+      description: 'Upload a file (up to 8 MiB, base64) into a remote directory via SFTP.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          alias: { type: 'string', minLength: 1 },
+          dir: { type: 'string', default: '.' },
+          name: { type: 'string', minLength: 1 },
+          base64: { type: 'string' },
+          overwrite: { type: 'boolean', default: false },
+        },
+        required: ['alias', 'name', 'base64'],
+        additionalProperties: false,
+      },
+      _meta: { ui: { visibility: ['app'] } },
+    },
+    {
       name: 'app_ssh_save_host_config',
       description: 'Add or update a Host block in ~/.ssh/config with automatic backup.',
       inputSchema: {
@@ -422,6 +512,30 @@ export function createAgySshServer({ dataDir = '', configFile = '', manager: cus
       if (name === 'app_ssh_sftp_list') {
         const listing = await manager.listRemoteDir(args.alias, args.path || '.')
         return { content: [{ type: 'text', text: 'OK' }], structuredContent: listing }
+      }
+      if (name === 'app_ssh_sftp_read_text') {
+        const preview = await manager.readRemoteTextFile(args.alias, args.path)
+        return { content: [{ type: 'text', text: 'OK' }], structuredContent: preview }
+      }
+      if (name === 'app_ssh_sftp_mkdir') {
+        const res = await manager.mkdirRemote(args.alias, args.dir || '.', args.name)
+        return { content: [{ type: 'text', text: 'OK' }], structuredContent: res }
+      }
+      if (name === 'app_ssh_sftp_rename') {
+        const res = await manager.renameRemotePath(args.alias, args.path, args.newName)
+        return { content: [{ type: 'text', text: 'OK' }], structuredContent: res }
+      }
+      if (name === 'app_ssh_sftp_remove') {
+        const res = await manager.removeRemotePath(args.alias, args.path, args.kind)
+        return { content: [{ type: 'text', text: 'OK' }], structuredContent: res }
+      }
+      if (name === 'app_ssh_sftp_download') {
+        const res = await manager.downloadRemoteBytes(args.alias, args.path)
+        return { content: [{ type: 'text', text: 'OK' }], structuredContent: res }
+      }
+      if (name === 'app_ssh_sftp_upload') {
+        const res = await manager.uploadRemoteBytes(args.alias, args.dir || '.', args.name, args.base64, args.overwrite === true)
+        return { content: [{ type: 'text', text: 'OK' }], structuredContent: res }
       }
 
       // Core 6 Agent tools

@@ -289,6 +289,25 @@ const css = `
   .data-table tr.clickable:hover td { background: var(--bg-sub); }
   .file-cell { display: flex; align-items: center; gap: 7px; }
   .right { text-align: right !important; }
+  .sftp-row-acts { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; white-space: nowrap; }
+  .btn.xs { padding: 3px 6px; font-size: 11px; border-radius: 5px; }
+  .btn.xs.icon-only { padding: 4px; }
+  .sftp-preview {
+    margin-top: 12px; border: 1px solid var(--border); border-radius: var(--radius);
+    overflow: hidden; background: var(--bg-sub);
+  }
+  .sftp-preview-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 12px;
+  }
+  .sftp-preview-path {
+    font-family: ui-monospace, monospace; font-size: 11.5px; font-weight: 600;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0;
+  }
+  .sftp-preview-body {
+    margin: 0; padding: 12px; max-height: 360px; overflow: auto;
+    background: var(--bg); font-size: 12px; line-height: 1.5; white-space: pre;
+  }
 
   .code-viewer {
     margin: 0; padding: 12px; border-radius: 8px; overflow: auto; max-height: 420px;
@@ -348,6 +367,14 @@ const css = `
   .mini-title { display: flex; align-items: center; gap: 7px; min-width: 0; }
   .mini-os { font-size: 11.5px; color: var(--fg-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 280px; }
   .mini-actions { display: flex; align-items: center; gap: 6px; }
+  .tri-gauges { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .tri-g { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .tri-top { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .tri-top span { color: var(--fg-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tri-top strong { font-weight: 600; }
+  .tri-sub { font-size: 10.5px; color: var(--fg-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tri-track { height: 4px; border-radius: 999px; background: var(--bg-elev); overflow: hidden; }
+  @media (max-width: 520px) { .tri-gauges { grid-template-columns: 1fr; } }
   .mini-gauges { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
   .mini-g .gauge-row { font-size: 11.5px; margin-bottom: 3px; }
   .mini-foot {

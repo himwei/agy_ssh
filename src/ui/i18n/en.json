@@ -23,6 +23,16 @@
     "autoRefresh": "Auto (5s)",
     "go": "Go",
     "up": "Up",
+    "copySshCmd": "Copy SSH Cmd",
+    "newFolder": "New Folder",
+    "upload": "Upload",
+    "download": "Download",
+    "previewFile": "Preview",
+    "rename": "Rename",
+    "delete": "Delete",
+    "copyPath": "Copy Path",
+    "close": "Close",
+    "confirmDelete": "Confirm Delete",
     "preview": "Preview (Dry Run)",
     "migrateNow": "Migrate Now"
   },
@@ -90,8 +100,11 @@
     "colName": "Name",
     "colSize": "Size",
     "colType": "Type",
+    "colActions": "Actions",
     "typeDir": "Folder",
-    "typeFile": "File"
+    "typeFile": "File",
+    "previewTruncated": "Showing first 256 KiB",
+    "uploadLimitHint": "Up to 8 MiB per file"
   },
   "config": {
     "title": "Global Policy & OpenSSH Config",
@@ -135,7 +148,14 @@
     "hostKeyFp": "Fingerprint",
     "authTitle": "SSH Authentication ({alias})",
     "authPlaceholder": "Enter password or key passphrase",
-    "saveToVault": "Save to OS credential store for passwordless reconnect"
+    "saveToVault": "Save to OS credential store for passwordless reconnect",
+    "mkdirTitle": "New Remote Folder",
+    "folderNameLabel": "Folder Name",
+    "folderNamePlaceholder": "e.g. logs or releases",
+    "renameTitle": "Rename ({name})",
+    "newNameLabel": "New Name",
+    "deleteTitle": "Delete Remote Item",
+    "deleteConfirm": "Delete \"{path}\"? This cannot be undone (directories must be empty)."
   },
   "toast": {
     "saved": "Saved {target}",
@@ -143,6 +163,14 @@
     "disconnected": "Disconnected {alias}",
     "attached": "Attached \"{alias}\" to next chat message context",
     "migrated": "Migrated +{hosts} host policies and {vault} vault credentials",
-    "hostSaved": "Saved SSH host config (original file backed up)"
+    "hostSaved": "Saved SSH host config (original file backed up)",
+    "sshCmdCopied": "Copied command: {cmd}",
+    "pathCopied": "Copied path: {path}",
+    "folderCreated": "Created folder: {name}",
+    "renamed": "Renamed to {name}",
+    "deleted": "Deleted {path}",
+    "uploaded": "Uploaded {name} ({size})",
+    "downloaded": "Downloaded {name}",
+    "fileTooLarge": "File exceeds 8 MiB browser transfer limit"
   }
 }

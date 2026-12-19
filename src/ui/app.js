@@ -17,6 +17,14 @@ const ICONS = {
   file: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>`,
   edit: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>`,
   spark: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3m0 12v3M3 12h3m12 0h3m-3.6-6.4-2.1 2.1m-6.6 6.6-2.1 2.1m0-10.8 2.1 2.1m6.6 6.6 2.1 2.1"/></svg>`,
+  copy: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
+  folderPlus: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10v6M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>`,
+  upload: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>`,
+  download: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`,
+  eye: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>`,
+  trash: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>`,
+  terminal: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>`,
+  close: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>`,
 }
 
 const state = {
@@ -35,6 +43,8 @@ const state = {
   sftpPath: '.',
   sftpParent: '',
   sftpEntries: [],
+  sftpPreview: null, // { path, name, size, truncated, text }
+  sftpDialog: null, // { kind: 'mkdir' | 'rename' | 'delete', targetPath, targetName, targetKind }
   migrationReport: null,
   migrationSourcePath: '',
   migrationStrategy: 'merge',
@@ -272,12 +282,147 @@ function toggleMetricsAuto(alias) {
   render()
 }
 
+async function copyText(str) {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(str)
+      return true
+    }
+  } catch { /* fallback below */ }
+  const ta = document.createElement('textarea')
+  ta.value = str
+  ta.style.position = 'fixed'
+  ta.style.opacity = '0'
+  document.body.appendChild(ta)
+  ta.select()
+  try {
+    document.execCommand('copy')
+    return true
+  } catch {
+    return false
+  } finally {
+    ta.remove()
+  }
+}
+
+function buildSshCommand(alias) {
+  const customCfg = state.snapshot?.customConfigPath || ''
+  if (customCfg) {
+    const quoted = customCfg.includes(' ') ? `"${customCfg}"` : customCfg
+    return `ssh -F ${quoted} ${alias}`
+  }
+  return `ssh ${alias}`
+}
+
+function joinRemotePath(basePath, name) {
+  const base = String(basePath || '.').replace(/\/+$/, '')
+  if (!base || base === '.') return name
+  if (base === '/') return `/${name}`
+  return `${base}/${name}`
+}
+
 async function loadSftp(alias, targetPath = '.') {
   const res = await callAppTool('app_ssh_sftp_list', { alias, path: targetPath })
   state.sftpPath = res?.path || targetPath
   state.sftpParent = res?.parent || ''
   state.sftpEntries = res?.entries || []
   render()
+}
+
+async function previewSftpFile(alias, remotePath) {
+  const res = await callAppTool('app_ssh_sftp_read_text', { alias, path: remotePath })
+  if (res) {
+    state.sftpPreview = res
+    render()
+  }
+}
+
+async function downloadSftpFile(alias, remotePath) {
+  const res = await callAppTool('app_ssh_sftp_download', { alias, path: remotePath })
+  if (!res?.base64) return
+  const bin = atob(res.base64)
+  const bytes = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+  const blob = new Blob([bytes])
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = res.name || 'download'
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  showToast(t('toast.downloaded', { name: res.name }))
+}
+
+async function uploadSftpFile(alias, file) {
+  if (!file) return
+  if (file.size > 8 * 1024 * 1024) {
+    showToast(t('toast.fileTooLarge'), true)
+    return
+  }
+  const buf = await file.arrayBuffer()
+  const bytes = new Uint8Array(buf)
+  let binary = ''
+  const chunk = 0x8000
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk))
+  }
+  const base64 = btoa(binary)
+  const res = await callAppTool('app_ssh_sftp_upload', {
+    alias,
+    dir: state.sftpPath || '.',
+    name: file.name,
+    base64,
+    overwrite: true,
+  })
+  if (res) {
+    showToast(t('toast.uploaded', { name: file.name, size: formatBytes(res.size ?? file.size) }))
+    await loadSftp(alias, state.sftpPath || '.')
+  }
+}
+
+async function submitSftpDialog(e) {
+  e.preventDefault()
+  const dlg = state.sftpDialog
+  const h = selectedHost()
+  if (!dlg || !h) return
+  if (dlg.kind === 'mkdir') {
+    const name = new FormData(e.target).get('name')?.toString().trim() || ''
+    if (!name) return
+    const res = await callAppTool('app_ssh_sftp_mkdir', { alias: h.alias, dir: state.sftpPath || '.', name })
+    if (res) {
+      state.sftpDialog = null
+      showToast(t('toast.folderCreated', { name }))
+      await loadSftp(h.alias, state.sftpPath || '.')
+    }
+    return
+  }
+  if (dlg.kind === 'rename') {
+    const newName = new FormData(e.target).get('name')?.toString().trim() || ''
+    if (!newName) return
+    const res = await callAppTool('app_ssh_sftp_rename', { alias: h.alias, path: dlg.targetPath, newName })
+    if (res) {
+      state.sftpDialog = null
+      if (state.sftpPreview?.path === dlg.targetPath) state.sftpPreview = null
+      showToast(t('toast.renamed', { name: newName }))
+      await loadSftp(h.alias, state.sftpPath || '.')
+    }
+    return
+  }
+  if (dlg.kind === 'delete') {
+    const res = await callAppTool('app_ssh_sftp_remove', {
+      alias: h.alias,
+      path: dlg.targetPath,
+      kind: dlg.targetKind || 'file',
+    })
+    if (res) {
+      state.sftpDialog = null
+      if (state.sftpPreview?.path === dlg.targetPath) state.sftpPreview = null
+      showToast(t('toast.deleted', { path: dlg.targetPath }))
+      await loadSftp(h.alias, state.sftpPath || '.')
+    }
+  }
 }
 
 async function runMigration(dryRun) {
@@ -488,11 +633,15 @@ function renderHostSftp(host) {
     if (isDir(a) !== isDir(b)) return isDir(a) ? -1 : 1
     return String(a.name).localeCompare(String(b.name))
   })
+  const prev = state.sftpPreview
   return `
     <div class="toolbar">
       <button class="btn sm" id="btn-sftp-up" ${!state.sftpParent && state.sftpPath === '/' ? 'disabled' : ''}>${escapeHtml(t('actions.up'))}</button>
       <input id="input-sftp-path" type="text" class="flex-1" value="${escapeHtml(state.sftpPath)}" />
       <button class="btn primary sm" id="btn-sftp-go">${escapeHtml(t('actions.go'))}</button>
+      <button class="btn sm" id="btn-sftp-mkdir" title="${escapeHtml(t('actions.newFolder'))}">${ICONS.folderPlus} ${escapeHtml(t('actions.newFolder'))}</button>
+      <button class="btn sm" id="btn-sftp-upload" title="${escapeHtml(t('sftp.uploadLimitHint'))}">${ICONS.upload} ${escapeHtml(t('actions.upload'))}</button>
+      <input id="input-sftp-upload" type="file" style="display:none" />
     </div>
     ${!sorted.length ? `<div class="empty-card">${escapeHtml(t('sftp.emptyDir'))}</div>` : `
       <div class="table-wrap">
@@ -502,22 +651,47 @@ function renderHostSftp(host) {
               <th>${escapeHtml(t('sftp.colName'))}</th>
               <th>${escapeHtml(t('sftp.colType'))}</th>
               <th class="right">${escapeHtml(t('sftp.colSize'))}</th>
+              <th class="right">${escapeHtml(t('sftp.colActions'))}</th>
             </tr>
           </thead>
           <tbody>
             ${sorted.map(e => {
               const dir = isDir(e)
+              const fullPath = joinRemotePath(state.sftpPath, e.name)
+              const kind = e.kind || (dir ? 'dir' : 'file')
               return `
-              <tr class="${dir ? 'clickable' : ''}" ${dir ? `data-sftp-dir="${escapeHtml(e.name)}"` : ''}>
+              <tr class="clickable" ${dir ? `data-sftp-dir="${escapeHtml(e.name)}"` : `data-sftp-file="${escapeHtml(fullPath)}"`}>
                 <td class="file-cell">${dir ? ICONS.folder : ICONS.file} <span>${escapeHtml(e.name)}</span></td>
                 <td class="muted">${escapeHtml(dir ? t('sftp.typeDir') : t('sftp.typeFile'))}</td>
                 <td class="right muted">${dir ? '-' : escapeHtml(formatBytes(e.size))}</td>
+                <td class="right">
+                  <div class="sftp-row-acts">
+                    ${!dir ? `<button class="btn xs icon-only" data-sftp-preview="${escapeHtml(fullPath)}" title="${escapeHtml(t('actions.previewFile'))}">${ICONS.eye}</button>` : ''}
+                    ${!dir ? `<button class="btn xs icon-only" data-sftp-download="${escapeHtml(fullPath)}" title="${escapeHtml(t('actions.download'))}">${ICONS.download}</button>` : ''}
+                    <button class="btn xs icon-only" data-sftp-copy="${escapeHtml(fullPath)}" title="${escapeHtml(t('actions.copyPath'))}">${ICONS.copy}</button>
+                    <button class="btn xs icon-only" data-sftp-rename="${escapeHtml(fullPath)}" data-sftp-name="${escapeHtml(e.name)}" title="${escapeHtml(t('actions.rename'))}">${ICONS.edit}</button>
+                    <button class="btn xs icon-only danger" data-sftp-delete="${escapeHtml(fullPath)}" data-sftp-name="${escapeHtml(e.name)}" data-sftp-kind="${escapeHtml(kind)}" title="${escapeHtml(t('actions.delete'))}">${ICONS.trash}</button>
+                  </div>
+                </td>
               </tr>`
             }).join('')}
           </tbody>
         </table>
       </div>
     `}
+    ${prev ? `
+      <div class="sftp-preview">
+        <div class="sftp-preview-head">
+          <span class="sftp-preview-path" title="${escapeHtml(prev.path)}">${escapeHtml(prev.path)}</span>
+          <span class="muted">${escapeHtml(formatBytes(prev.size))}</span>
+          ${prev.truncated ? `<span class="tag info">${escapeHtml(t('sftp.previewTruncated'))}</span>` : ''}
+          <button class="btn xs" id="btn-sftp-preview-copy">${ICONS.copy} ${escapeHtml(t('actions.copyPath'))}</button>
+          <button class="btn xs" id="btn-sftp-preview-download">${ICONS.download} ${escapeHtml(t('actions.download'))}</button>
+          <button class="btn xs icon-only" id="btn-sftp-preview-close" title="${escapeHtml(t('actions.close'))}">${ICONS.close}</button>
+        </div>
+        <pre class="sftp-preview-body"><code>${escapeHtml(prev.text)}</code></pre>
+      </div>
+    ` : ''}
   `
 }
 
@@ -585,6 +759,7 @@ function renderHostsView() {
               <div class="detail-endpoint">${escapeHtml(current.user ? `${current.user}@` : '')}${escapeHtml(current.hostName)}:${escapeHtml(current.port)}</div>
             </div>
             <div class="detail-actions">
+              <button class="btn sm" id="btn-copy-ssh-cmd" title="${escapeHtml(buildSshCommand(current.alias))}">${ICONS.terminal} ${escapeHtml(t('actions.copySshCmd'))}</button>
               ${canAttach ? `<button class="btn" id="btn-attach-host">${ICONS.spark} ${escapeHtml(t('actions.useInChat'))}</button>` : ''}
               ${current.connected
                 ? `<button class="btn danger" id="btn-disconnect-host">${escapeHtml(t('actions.disconnect'))}</button>`
@@ -793,6 +968,41 @@ function renderChallengeModal() {
   `
 }
 
+function renderSftpDialogModal() {
+  const dlg = state.sftpDialog
+  if (!dlg) return ''
+  if (dlg.kind === 'delete') {
+    return `
+      <div class="modal-backdrop">
+        <form class="modal" id="form-sftp-dialog">
+          <h3>${escapeHtml(t('modal.deleteTitle'))}</h3>
+          <p class="muted" style="margin:8px 0 14px">${escapeHtml(t('modal.deleteConfirm', { path: dlg.targetPath }))}</p>
+          <div class="form-footer">
+            <button type="button" class="btn" id="btn-sftp-dialog-cancel">${escapeHtml(t('actions.cancel'))}</button>
+            <button type="submit" class="btn danger">${escapeHtml(t('actions.confirmDelete'))}</button>
+          </div>
+        </form>
+      </div>
+    `
+  }
+  const isMkdir = dlg.kind === 'mkdir'
+  return `
+    <div class="modal-backdrop">
+      <form class="modal" id="form-sftp-dialog">
+        <h3>${escapeHtml(isMkdir ? t('modal.mkdirTitle') : t('modal.renameTitle', { name: dlg.targetName }))}</h3>
+        <label class="field">
+          <span>${escapeHtml(isMkdir ? t('modal.folderNameLabel') : t('modal.newNameLabel'))}</span>
+          <input name="name" id="input-sftp-dialog-name" type="text" required value="${escapeHtml(isMkdir ? '' : dlg.targetName)}" placeholder="${escapeHtml(isMkdir ? t('modal.folderNamePlaceholder') : dlg.targetName)}" />
+        </label>
+        <div class="form-footer">
+          <button type="button" class="btn" id="btn-sftp-dialog-cancel">${escapeHtml(t('actions.cancel'))}</button>
+          <button type="submit" class="btn primary">${escapeHtml(t('actions.submit'))}</button>
+        </div>
+      </form>
+    </div>
+  `
+}
+
 function renderMiniCard() {
   const md = state.miniData
   const data = md?.status || {}
@@ -811,33 +1021,37 @@ function renderMiniCard() {
           </div>
           <div class="mini-actions">
             <span class="tag">${escapeHtml(m.latency)}</span>
+            <button class="btn sm icon-only" id="btn-mini-copy-ssh" title="${escapeHtml(t('actions.copySshCmd'))}">${ICONS.terminal}</button>
             ${canAttach ? `<button class="btn sm" id="btn-mini-attach">${ICONS.spark} ${escapeHtml(t('actions.useInChat'))}</button>` : ''}
             <button class="btn sm icon-only" id="btn-mini-refresh" title="${escapeHtml(t('actions.refresh'))}" ${state.busy ? 'disabled' : ''}>${ICONS.refresh}</button>
           </div>
         </div>
-        <div class="mini-gauges">
+        <div class="tri-gauges">
           ${m.cpuPct !== null ? `
-            <div class="mini-g">
-              <div class="gauge-row"><span>${escapeHtml(t('metrics.cpu'))}</span><strong>${m.cpuPct}%</strong></div>
-              <div class="gauge-track"><div class="gauge-fill ${barTone(m.cpuPct)}" style="width:${Math.min(100, Math.max(0, m.cpuPct))}%"></div></div>
+            <div class="tri-g">
+              <div class="tri-top"><span>${escapeHtml(t('metrics.cpu'))}</span><strong>${m.cpuPct}%</strong></div>
+              <div class="tri-track"><div class="gauge-fill ${barTone(m.cpuPct)}" style="width:${Math.min(100, Math.max(0, m.cpuPct))}%"></div></div>
+              <div class="tri-sub">${escapeHtml(m.load)}</div>
             </div>
           ` : ''}
           ${m.memPct !== null ? `
-            <div class="mini-g">
-              <div class="gauge-row"><span>${escapeHtml(t('metrics.memory'))} <em class="muted">${escapeHtml(m.memDetail)}</em></span><strong>${m.memPct}%</strong></div>
-              <div class="gauge-track"><div class="gauge-fill ${barTone(m.memPct)}" style="width:${Math.min(100, Math.max(0, m.memPct))}%"></div></div>
+            <div class="tri-g">
+              <div class="tri-top"><span>${escapeHtml(t('metrics.memory'))}</span><strong>${m.memPct}%</strong></div>
+              <div class="tri-track"><div class="gauge-fill ${barTone(m.memPct)}" style="width:${Math.min(100, Math.max(0, m.memPct))}%"></div></div>
+              <div class="tri-sub">${escapeHtml(m.memDetail || '-')}</div>
             </div>
           ` : ''}
           ${m.diskPct !== null ? `
-            <div class="mini-g">
-              <div class="gauge-row"><span>${escapeHtml(t('metrics.disk'))} <em class="muted">${escapeHtml(m.diskDetail)}</em></span><strong>${m.diskPct}%</strong></div>
-              <div class="gauge-track"><div class="gauge-fill ${barTone(m.diskPct)}" style="width:${Math.min(100, Math.max(0, m.diskPct))}%"></div></div>
+            <div class="tri-g">
+              <div class="tri-top"><span>${escapeHtml(t('metrics.disk'))}</span><strong>${m.diskPct}%</strong></div>
+              <div class="tri-track"><div class="gauge-fill ${barTone(m.diskPct)}" style="width:${Math.min(100, Math.max(0, m.diskPct))}%"></div></div>
+              <div class="tri-sub">${escapeHtml(m.diskDetail || '-')}</div>
             </div>
           ` : ''}
         </div>
         <div class="mini-foot">
           <span>${escapeHtml(t('metrics.uptime'))}: <strong>${escapeHtml(m.uptime)}</strong></span>
-          <span>${escapeHtml(t('metrics.load'))}: <strong>${escapeHtml(m.load)}</strong></span>
+          <span>${escapeHtml(t('metrics.channels'))}: <strong>${escapeHtml(m.channels)}</strong></span>
         </div>
       </div>
     `
@@ -854,6 +1068,7 @@ function renderMiniCard() {
           <span class="tag ${isConn ? 'ok' : ''}">${escapeHtml(isConn ? t('hosts.badgeOnline') : t('hosts.badgeOffline'))}</span>
         </div>
         <div class="mini-actions">
+          ${isConn ? `<button class="btn sm icon-only" id="btn-mini-copy-ssh" title="${escapeHtml(t('actions.copySshCmd'))}">${ICONS.terminal}</button>` : ''}
           ${isConn && canAttach ? `<button class="btn sm" id="btn-mini-attach">${ICONS.spark} ${escapeHtml(t('actions.useInChat'))}</button>` : ''}
           ${isConn ? `<button class="btn sm primary" id="btn-mini-metrics">${escapeHtml(t('actions.sampleMetrics'))}</button>` : ''}
         </div>
@@ -918,6 +1133,7 @@ function render() {
     </div>
     ${renderHostModal()}
     ${renderChallengeModal()}
+    ${renderSftpDialogModal()}
   `
   bindEvents(root)
 }
@@ -950,6 +1166,7 @@ function bindEvents(root) {
       state.selectedAlias = btn.dataset.selectHost
       state.sftpPath = '.'
       state.sftpEntries = []
+      state.sftpPreview = null
       render()
     })
   })
@@ -974,6 +1191,20 @@ function bindEvents(root) {
   root.querySelector('#btn-disconnect-host')?.addEventListener('click', () => {
     const h = selectedHost()
     if (h) void disconnectHost(h.alias)
+  })
+  root.querySelector('#btn-copy-ssh-cmd')?.addEventListener('click', async () => {
+    const h = selectedHost()
+    if (!h) return
+    const cmd = buildSshCommand(h.alias)
+    await copyText(cmd)
+    showToast(t('toast.sshCmdCopied', { cmd }))
+  })
+  root.querySelector('#btn-mini-copy-ssh')?.addEventListener('click', async () => {
+    const alias = state.miniData?.host || state.miniData?.status?.host || state.snapshot?.activeAlias
+    if (!alias) return
+    const cmd = buildSshCommand(alias)
+    await copyText(cmd)
+    showToast(t('toast.sshCmdCopied', { cmd }))
   })
   root.querySelector('#btn-attach-host')?.addEventListener('click', () => {
     const h = selectedHost()
@@ -1023,6 +1254,44 @@ function bindEvents(root) {
     const p = root.querySelector('#input-sftp-path')?.value || '.'
     if (h) void loadSftp(h.alias, p)
   })
+  root.querySelector('#input-sftp-path')?.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      const h = selectedHost()
+      if (h) void loadSftp(h.alias, e.target.value || '.')
+    }
+  })
+  root.querySelector('#btn-sftp-mkdir')?.addEventListener('click', () => {
+    state.sftpDialog = { kind: 'mkdir', targetPath: state.sftpPath || '.', targetName: '', targetKind: 'dir' }
+    render()
+    root.querySelector('#input-sftp-dialog-name')?.focus()
+  })
+  root.querySelector('#btn-sftp-upload')?.addEventListener('click', () => {
+    root.querySelector('#input-sftp-upload')?.click()
+  })
+  root.querySelector('#input-sftp-upload')?.addEventListener('change', e => {
+    const h = selectedHost()
+    const file = e.target.files?.[0]
+    if (h && file) void uploadSftpFile(h.alias, file)
+    e.target.value = ''
+  })
+  root.querySelector('#btn-sftp-preview-copy')?.addEventListener('click', async () => {
+    if (!state.sftpPreview?.path) return
+    await copyText(state.sftpPreview.path)
+    showToast(t('toast.pathCopied', { path: state.sftpPreview.path }))
+  })
+  root.querySelector('#btn-sftp-preview-download')?.addEventListener('click', () => {
+    const h = selectedHost()
+    if (h && state.sftpPreview?.path) void downloadSftpFile(h.alias, state.sftpPreview.path)
+  })
+  root.querySelector('#btn-sftp-preview-close')?.addEventListener('click', () => {
+    state.sftpPreview = null
+    render()
+  })
+  root.querySelector('#form-sftp-dialog')?.addEventListener('submit', e => { void submitSftpDialog(e) })
+  root.querySelector('#btn-sftp-dialog-cancel')?.addEventListener('click', () => {
+    state.sftpDialog = null
+    render()
+  })
   root.querySelector('#btn-mini-attach')?.addEventListener('click', () => {
     const alias = state.miniData?.host || state.miniData?.status?.host || state.snapshot?.activeAlias
     if (alias) void attachHostContext(alias)
@@ -1052,13 +1321,66 @@ function bindEvents(root) {
     void loadSftp(h.alias, target)
   })
   root.querySelectorAll('[data-sftp-dir]').forEach(row => {
-    row.addEventListener('click', () => {
+    row.addEventListener('click', e => {
+      if (e.target.closest('button')) return
       const h = selectedHost()
       if (!h) return
-      const dir = row.dataset.sftpDir
-      const base = state.sftpPath.replace(/\/+$/, '')
-      const next = base === '.' ? dir : `${base}/${dir}`
+      const next = joinRemotePath(state.sftpPath, row.dataset.sftpDir)
       void loadSftp(h.alias, next)
+    })
+  })
+  root.querySelectorAll('[data-sftp-file]').forEach(row => {
+    row.addEventListener('click', e => {
+      if (e.target.closest('button')) return
+      const h = selectedHost()
+      if (h) void previewSftpFile(h.alias, row.dataset.sftpFile)
+    })
+  })
+  root.querySelectorAll('[data-sftp-preview]').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation()
+      const h = selectedHost()
+      if (h) void previewSftpFile(h.alias, btn.dataset.sftpPreview)
+    })
+  })
+  root.querySelectorAll('[data-sftp-download]').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation()
+      const h = selectedHost()
+      if (h) void downloadSftpFile(h.alias, btn.dataset.sftpDownload)
+    })
+  })
+  root.querySelectorAll('[data-sftp-copy]').forEach(btn => {
+    btn.addEventListener('click', async e => {
+      e.stopPropagation()
+      const p = btn.dataset.sftpCopy
+      await copyText(p)
+      showToast(t('toast.pathCopied', { path: p }))
+    })
+  })
+  root.querySelectorAll('[data-sftp-rename]').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation()
+      state.sftpDialog = {
+        kind: 'rename',
+        targetPath: btn.dataset.sftpRename,
+        targetName: btn.dataset.sftpName || '',
+        targetKind: 'file',
+      }
+      render()
+      root.querySelector('#input-sftp-dialog-name')?.focus()
+    })
+  })
+  root.querySelectorAll('[data-sftp-delete]').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation()
+      state.sftpDialog = {
+        kind: 'delete',
+        targetPath: btn.dataset.sftpDelete,
+        targetName: btn.dataset.sftpName || '',
+        targetKind: btn.dataset.sftpKind || 'file',
+      }
+      render()
     })
   })
   root.querySelector('#btn-save-global')?.addEventListener('click', () => {
