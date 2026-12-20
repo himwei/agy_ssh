@@ -476,7 +476,7 @@ export function createEngine() {
     },
     async uploadBytes(remoteDir, fileName, base64, overwrite = false, signal) {
       if (!connected()) throw new Error(errors.denied);
-      assertSafeEntryName(fileName, 'file name');
+      const safeName = assertSafeEntryName(fileName, 'file name');
       if (typeof base64 !== 'string') throw new Error('Invalid file content.');
       const buf = Buffer.from(base64, 'base64');
       if (buf.length > MAX_BROWSER_FILE_BYTES) {
@@ -486,7 +486,7 @@ export function createEngine() {
       if (!transport?.withSftp) throw new Error('SFTP unavailable.');
       return scoped(current, signal, (_, s) => transport.withSftp(s, async sftp => {
         const baseDir = await resolveRemoteTarget(sftp, remoteDir || '.');
-        const targetPath = path.posix.join(baseDir, fileName);
+        const targetPath = path.posix.join(baseDir, safeName);
         if (!overwrite) {
           const exists = await sftpCall(cb => sftp.stat(targetPath, cb)).then(() => true, err => (err?.code === 2 || err?.code === 'ENOENT') ? false : Promise.reject(err));
           if (exists) throw new Error('Remote file already exists.');

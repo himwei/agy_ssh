@@ -34,7 +34,13 @@ function makeFakeSftp(seed = {}) {
     entries,
     realpath(p, cb) {
       const abs = resolve(p)
-      if (!entries.has(abs)) return cb(notFound())
+      const entry = entries.get(abs)
+      if (!entry) return cb(notFound())
+      if (entry.kind === 'link' && entry.target) {
+        const target = resolve(entry.target)
+        if (!entries.has(target)) return cb(notFound())
+        return cb(null, target)
+      }
       cb(null, abs)
     },
     stat(p, cb) {
@@ -181,14 +187,23 @@ test('remove uses lstat, not client kind: non-empty dir fails, symlink unlinks',
   const sftp = makeFakeSftp({
     '/home/dev/sub': { kind: 'dir' },
     '/home/dev/sub/inner.txt': { kind: 'file', data: Buffer.from('x') },
-    '/home/dev/link-to-sub': { kind: 'link' },
+    '/home/dev/link-to-sub': { kind: 'link', target: '/home/dev/sub' },
+    '/home/dev/dangling-link': { kind: 'link', target: '/home/dev/missing' },
   })
   // Client claims 'file' for a non-empty dir: must still rmdir and fail.
   await assert.rejects(removeEntry(sftp, '/home/dev/sub', 'file'), /not empty/i)
   assert.ok(sftp.entries.has('/home/dev/sub'))
-  // Client claims 'dir' for a symlink: must unlink the link, keep target.
+  // Client claims 'dir' for a symlink to a dir: realpath follows to target,
+  // so removeEntry must resolve parent only and unlink the link itself.
   const res = await removeEntry(sftp, '/home/dev/link-to-sub', 'dir')
   assert.equal(res.removed, '/home/dev/link-to-sub')
+  assert.ok(!sftp.entries.has('/home/dev/link-to-sub'))
   assert.ok(sftp.entries.has('/home/dev/sub'))
+  // Dangling symlinks can also be renamed and unlinked without ENOENT from realpath.
+  const renamedLink = await renameEntry(sftp, '/home/dev/dangling-link', 'broken-link')
+  assert.equal(renamedLink.path, '/home/dev/broken-link')
+  const removedLink = await removeEntry(sftp, '/home/dev/broken-link', 'link')
+  assert.equal(removedLink.removed, '/home/dev/broken-link')
+  assert.ok(!sftp.entries.has('/home/dev/broken-link'))
   await assert.rejects(removeEntry(sftp, '/home/dev/nope.txt', 'file'), /does not exist/)
 })

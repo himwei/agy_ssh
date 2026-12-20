@@ -56,6 +56,31 @@ export async function resolveRemoteTarget(sftp, rawPath) {
   return sftpCall(cb => sftp.realpath(trimmed, cb));
 }
 
+// Resolve a remote entry path without dereferencing the leaf itself, so
+// lstat / rename / unlink act on symlinks (including dangling symlinks)
+// rather than their targets on real OpenSSH SFTP servers.
+async function resolveRemoteEntryPath(sftp, rawPath) {
+  const trimmed = typeof rawPath === 'string' ? rawPath.trim() : '';
+  if (!trimmed || trimmed === '.' || trimmed === '~') {
+    return sftpCall(cb => sftp.realpath('.', cb));
+  }
+  let candidate;
+  if (trimmed.startsWith('~/')) {
+    const home = await sftpCall(cb => sftp.realpath('.', cb));
+    candidate = path.posix.resolve(home, trimmed.slice(2));
+  } else if (trimmed.startsWith('/')) {
+    candidate = path.posix.resolve(trimmed);
+  } else {
+    const home = await sftpCall(cb => sftp.realpath('.', cb));
+    candidate = path.posix.resolve(home, trimmed);
+  }
+  if (candidate === '/') return '/';
+  const parent = path.posix.dirname(candidate);
+  const base = path.posix.basename(candidate);
+  const resolvedParent = await resolveRemoteTarget(sftp, parent);
+  return path.posix.join(resolvedParent, base);
+}
+
 export function entryKind(attrs) {
   if (!attrs) return 'file';
   if (typeof attrs.isDirectory === 'function' ? attrs.isDirectory() : (attrs.mode & 0o170000) === 0o040000) return 'dir';
@@ -135,8 +160,14 @@ export async function mkdirEntry(sftp, remoteDir, name) {
 
 export async function renameEntry(sftp, remotePath, newName) {
   const safeName = assertSafeEntryName(newName);
-  const absPath = await resolveRemoteTarget(sftp, remotePath);
+  const absPath = await resolveRemoteEntryPath(sftp, remotePath).catch(err => {
+    if (isNotFound(err)) throw new Error(`"${remotePath}" does not exist.`);
+    throw err;
+  });
   await assertNotRootOrHome(sftp, absPath, 'rename');
+  if (!(await lstatOrNull(sftp, absPath))) {
+    throw new Error(`"${absPath}" does not exist.`);
+  }
   const targetPath = path.posix.join(path.posix.dirname(absPath), safeName);
   if (targetPath === absPath) return { path: targetPath };
   if (await lstatOrNull(sftp, targetPath)) {
@@ -150,7 +181,7 @@ export async function renameEntry(sftp, remotePath, newName) {
 // rmdir choice comes from lstat so a stale or forged client kind cannot
 // turn a directory removal into an unlink or vice versa.
 export async function removeEntry(sftp, remotePath, _kind) {
-  const absPath = await resolveRemoteTarget(sftp, remotePath).catch(err => {
+  const absPath = await resolveRemoteEntryPath(sftp, remotePath).catch(err => {
     if (isNotFound(err)) throw new Error(`"${remotePath}" does not exist.`);
     throw err;
   });
